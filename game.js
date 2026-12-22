@@ -7,6 +7,7 @@
   const roundBadgeEl = document.getElementById("roundBadge");
   const j1Btn = document.getElementById("j1Btn");
   const j2Btn = document.getElementById("j2Btn");
+  const continueBtn = document.getElementById("continueBtn");
   const restartBtn = document.getElementById("restartBtn");
 
   const W = canvas.width;
@@ -17,15 +18,16 @@
   let score = 0;
   let round = 1;
   let timer = 0;
-  let raceState = "running"; // "running" | "finished"
+  let raceState = "running"; // "running" | "decision" | "finished"
+  let activeDecisionIndex = null;
   let winner = null; // "blue" | "red" | "tie"
   let lastTime = performance.now();
 
   // Junction states: "short" or "long"
   // Start as "long" so the player must actively switch them to "short" to win!
   const junctions = [
-    { id: 1, x: 205, y: 185, state: "long", locked: false },
-    { id: 2, x: 525, y: 185, state: "long", locked: false }
+    { id: 1, x: 205, y: 185, state: "long", locked: false, decided: false },
+    { id: 2, x: 525, y: 185, state: "long", locked: false, decided: false }
   ];
 
   // Steam particles
@@ -140,13 +142,27 @@
 
     j2Btn.textContent = `J2: ${junctions[1].state.toUpperCase()}`;
     j2Btn.style.background = junctions[1].state === "short" ? "#0284c7" : "#475569";
+
+    const isDecision = raceState === "decision";
+    continueBtn.disabled = !isDecision;
+    continueBtn.style.opacity = isDecision ? "1" : "0.45";
+    continueBtn.style.cursor = isDecision ? "pointer" : "not-allowed";
   }
 
   function toggleJunction(index) {
-    if (raceState !== "running") return;
+    if (raceState === "finished") return;
     const j = junctions[index];
     if (j.locked) return;
     j.state = j.state === "short" ? "long" : "short";
+    updateJunctionButtons();
+  }
+
+  function continueFromDecision() {
+    if (raceState !== "decision" || activeDecisionIndex === null) return;
+    junctions[activeDecisionIndex].locked = true;
+    junctions[activeDecisionIndex].decided = true;
+    activeDecisionIndex = null;
+    raceState = "running";
     updateJunctionButtons();
   }
 
@@ -160,13 +176,16 @@
 
     timer = 0;
     raceState = "running";
+    activeDecisionIndex = null;
     winner = null;
     particles.length = 0;
 
     junctions[0].state = "long";
     junctions[0].locked = false;
+    junctions[0].decided = false;
     junctions[1].state = "long";
     junctions[1].locked = false;
+    junctions[1].decided = false;
 
     blueTrain.dist = 0;
     blueTrain.finished = false;
@@ -187,13 +206,17 @@
   // Input listeners
   j1Btn.addEventListener("click", () => toggleJunction(0));
   j2Btn.addEventListener("click", () => toggleJunction(1));
+  continueBtn.addEventListener("click", continueFromDecision);
   restartBtn.addEventListener("click", () => resetRace(true));
 
   window.addEventListener("keydown", (e) => {
     if (e.key === "1") toggleJunction(0);
     else if (e.key === "2") toggleJunction(1);
     else if (e.key === "r" || e.key === "R") resetRace(true);
-    else if (e.key === " " && raceState === "finished") {
+    else if ((e.key === " " || e.key === "Enter") && raceState === "decision") {
+      e.preventDefault();
+      continueFromDecision();
+    } else if (e.key === " " && raceState === "finished") {
       e.preventDefault();
       resetRace(false);
     }
@@ -240,10 +263,6 @@
 
       const bluePts = buildBluePath(junctions[0].state, junctions[1].state);
 
-      // Lock junctions once blue train passes them
-      if (blueTrain.x > junctions[0].x - 8) junctions[0].locked = true;
-      if (blueTrain.x > junctions[1].x - 8) junctions[1].locked = true;
-
       if (!blueTrain.finished) {
         blueTrain.dist += blueTrain.speed * dt;
         const pos = samplePath(bluePts, blueTrain.dist);
@@ -251,6 +270,18 @@
         blueTrain.y = pos.y;
         blueTrain.angle = pos.angle;
         spawnSteam(blueTrain.x, blueTrain.y, "rgba(186, 230, 253, 0.8)");
+
+        // Freeze both trains and the clock at each junction decision until Continue
+        for (let i = 0; i < junctions.length; i++) {
+          const j = junctions[i];
+          if (!j.decided && blueTrain.x >= j.x - 4) {
+            blueTrain.x = j.x - 4;
+            raceState = "decision";
+            activeDecisionIndex = i;
+            updateJunctionButtons();
+            return;
+          }
+        }
 
         if (blueTrain.x >= FINISH_X) {
           blueTrain.finished = true;
@@ -497,6 +528,37 @@
     });
   }
 
+  function drawDecisionBanner() {
+    if (raceState !== "decision" || activeDecisionIndex === null) return;
+    const j = junctions[activeDecisionIndex];
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(W / 2 - 220, 20, 440, 56, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#fbbf24";
+    ctx.font = "700 15px system-ui, sans-serif";
+    ctx.fillText(
+      `DECISION AT J${j.id}: ${j.state.toUpperCase()} TRACK SELECTED`,
+      W / 2,
+      43
+    );
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "500 12px system-ui, sans-serif";
+    ctx.fillText(
+      `Press ${j.id} or click J${j.id} lever to switch • Press Continue (Space) to resume`,
+      W / 2,
+      63
+    );
+    ctx.restore();
+  }
+
   function drawFinishOverlay() {
     if (raceState !== "finished") return;
     ctx.save();
@@ -559,6 +621,7 @@
     drawParticles();
     drawTrain(redTrain, "#dc2626", "#fca5a5", "RIVAL");
     drawTrain(blueTrain, "#0284c7", "#7dd3fc", "YOU");
+    drawDecisionBanner();
     drawFinishOverlay();
   }
 
