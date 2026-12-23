@@ -9,6 +9,7 @@
   const lvl2Btn = document.getElementById("lvl2Btn");
   const lvl3Btn = document.getElementById("lvl3Btn");
   const lvl4Btn = document.getElementById("lvl4Btn");
+  const lvl5Btn = document.getElementById("lvl5Btn");
   const j1Btn = document.getElementById("j1Btn");
   const j2Btn = document.getElementById("j2Btn");
   const j3Btn = document.getElementById("j3Btn");
@@ -31,6 +32,13 @@
   let winner = null; // "blue" | "red" | "tie"
   let lastTime = performance.now();
 
+  // Night station stars for Level 5
+  const stars = Array.from({ length: 45 }, (_, i) => ({
+    x: (i * 97 + 23) % W,
+    y: (i * 53 + 17) % 140,
+    r: (i % 2) + 1
+  }));
+
   // Level-specific turnout layouts
   const levelJunctionConfigs = {
     1: [
@@ -52,6 +60,12 @@
       { id: 2, x: 295, y: 185, mergeX: 435, shortPts: [{ x: 330, y: 135 }, { x: 400, y: 135 }], longPts: [{ x: 320, y: 260 }, { x: 410, y: 260 }] },
       { id: 3, x: 475, y: 185, mergeX: 615, shortPts: [{ x: 510, y: 135 }, { x: 580, y: 135 }], longPts: [{ x: 500, y: 260 }, { x: 590, y: 260 }] },
       { id: 4, x: 655, y: 185, mergeX: 795, shortPts: [{ x: 690, y: 135 }, { x: 760, y: 135 }], longPts: [{ x: 680, y: 260 }, { x: 770, y: 260 }] }
+    ],
+    5: [
+      { id: 1, x: 115, y: 185, mergeX: 255, shortPts: [{ x: 150, y: 135 }, { x: 220, y: 135 }], longPts: [{ x: 140, y: 260 }, { x: 230, y: 260 }] },
+      { id: 2, x: 295, y: 185, mergeX: 435, shortPts: [{ x: 330, y: 135 }, { x: 400, y: 135 }], longPts: [{ x: 320, y: 260 }, { x: 410, y: 260 }] },
+      { id: 3, x: 475, y: 185, mergeX: 615, shortPts: [{ x: 510, y: 135 }, { x: 580, y: 135 }], longPts: [{ x: 500, y: 260 }, { x: 590, y: 260 }] },
+      { id: 4, x: 655, y: 185, mergeX: 795, shortPts: [{ x: 690, y: 135 }, { x: 760, y: 135 }], longPts: [{ x: 680, y: 260 }, { x: 770, y: 260 }] }
     ]
   };
 
@@ -60,8 +74,7 @@
 
   function initJunctionsForLevel(lvl) {
     junctions = levelJunctionConfigs[lvl].map((cfg, idx) => {
-      // In Level 4, linked switches J2 and J4 start in opposite directions
-      const initialState = lvl === 4 && idx === 1 ? "short" : "long";
+      const initialState = lvl >= 4 && idx === 1 ? "short" : "long";
       return {
         ...cfg,
         state: initialState,
@@ -211,13 +224,15 @@
     lvl4Btn.disabled = unlockedLevel < 4;
     lvl4Btn.textContent = unlockedLevel >= 4 ? "L4" : "L4 🔒";
     lvl4Btn.style.background = level === 4 ? "#0284c7" : "#475569";
+    lvl5Btn.disabled = unlockedLevel < 5;
+    lvl5Btn.textContent = unlockedLevel >= 5 ? "L5" : "L5 🔒";
+    lvl5Btn.style.background = level === 5 ? "#0284c7" : "#475569";
 
-    roundBadgeEl.textContent = `Level ${level}`;
+    roundBadgeEl.textContent = level === 5 ? "Level 5 (Night)" : `Level ${level}`;
   }
 
   function applyToggle(j) {
     j.state = j.state === "short" ? "long" : "short";
-    // Lock the route already occupied without freezing the future point
     if (!j.entered) {
       j.activeBranch = j.state;
     }
@@ -229,8 +244,7 @@
     if (!j) return;
     applyToggle(j);
 
-    // Level 4: One lever sets linked points J2 & J4 in opposite directions
-    if (level === 4) {
+    if (level >= 4) {
       if (index === 1 && junctions[3]) applyToggle(junctions[3]);
       else if (index === 3 && junctions[1]) applyToggle(junctions[1]);
     }
@@ -277,7 +291,8 @@
     redTrain.angle = 0;
     redTrain.finished = false;
     redTrain.finishTime = 0;
-    redTrain.speed = level === 1 ? 127 : level === 2 ? 129 : level === 3 ? 131 : 132;
+    redTrain.speed =
+      level === 1 ? 127 : level === 2 ? 129 : level === 3 ? 131 : level === 4 ? 132 : 134;
 
     scoreEl.textContent = score;
     timerEl.textContent = "0.00s";
@@ -288,7 +303,7 @@
     if (fullReset) {
       startLevel(1, true);
     } else if (winner === "blue") {
-      const nextLevel = Math.min(4, level + 1);
+      const nextLevel = Math.min(5, level + 1);
       if (unlockedLevel < nextLevel) unlockedLevel = nextLevel;
       startLevel(nextLevel, false);
     } else {
@@ -313,6 +328,9 @@
   });
   lvl4Btn.addEventListener("click", () => {
     if (unlockedLevel >= 4) startLevel(4, false);
+  });
+  lvl5Btn.addEventListener("click", () => {
+    if (unlockedLevel >= 5) startLevel(5, false);
   });
 
   window.addEventListener("keydown", (e) => {
@@ -453,7 +471,7 @@
         }
 
         if (winner === "blue") {
-          const nextLevel = Math.min(4, level + 1);
+          const nextLevel = Math.min(5, level + 1);
           if (unlockedLevel < nextLevel) unlockedLevel = nextLevel;
           const finishBonus = Math.max(50, Math.round(200 - timer * 15));
           score += finishBonus;
@@ -471,6 +489,31 @@
       p.alpha -= dt * 0.9;
       if (p.alpha <= 0) particles.splice(i, 1);
     }
+  }
+
+  function drawNightBackdrop() {
+    if (level !== 5) return;
+    ctx.save();
+    ctx.fillStyle = "#060b18";
+    ctx.fillRect(0, 0, W, H);
+
+    // Stars
+    for (const s of stars) {
+      ctx.fillStyle = "rgba(226, 232, 240, 0.65)";
+      ctx.fillRect(s.x, s.y, s.r, s.r);
+    }
+
+    // Station lamp glows
+    for (const j of junctions) {
+      const grad = ctx.createRadialGradient(j.x, j.y, 4, j.x, j.y, 64);
+      grad.addColorStop(0, "rgba(251, 191, 36, 0.16)");
+      grad.addColorStop(1, "rgba(251, 191, 36, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(j.x, j.y, 64, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   function drawTrackPolyline(pts, color, width = 8, dashed = false) {
@@ -538,7 +581,6 @@
     ctx.restore();
     drawTrackPolyline(activeBlue, "#7dd3fc", 4);
 
-    // Preview affected rails with directional arrows
     for (const j of junctions) {
       const branch = j.state === "short" ? j.shortPts : j.longPts;
       const midX = (branch[0].x + branch[1].x) / 2;
@@ -566,7 +608,7 @@
   }
 
   function drawLinkedCable() {
-    if (level !== 4 || junctions.length < 4) return;
+    if (level < 4 || junctions.length < 4) return;
     const j2 = junctions[1];
     const j4 = junctions[3];
     ctx.save();
@@ -804,7 +846,7 @@
     ctx.font = "500 18px system-ui, sans-serif";
     ctx.fillText(
       `Time: ${timer.toFixed(2)}s  |  Score: ${score}${
-        winner === "blue" && level < 4 ? `  |  Level ${level + 1} Unlocked!` : ""
+        winner === "blue" && level < 5 ? `  |  Level ${level + 1} Unlocked!` : ""
       }`,
       W / 2,
       H / 2 + 16
@@ -814,9 +856,9 @@
     ctx.font = "500 15px system-ui, sans-serif";
     ctx.fillText(
       winner === "blue"
-        ? level < 4
+        ? level < 5
           ? `Click anywhere or press Space for Level ${level + 1} (R to Restart)`
-          : "All 4 Levels Complete! Click or press Space to Replay Level 4 (R to Restart)"
+          : "All 5 Levels Complete! Click or press Space to Replay Level 5 (R to Restart)"
         : winner === "tie"
         ? "Click anywhere or press Space to Replay Tie (R to Restart)"
         : "Click anywhere or press Space to Retry (R to Restart)",
@@ -828,6 +870,8 @@
 
   function render() {
     ctx.clearRect(0, 0, W, H);
+
+    drawNightBackdrop();
 
     ctx.save();
     ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
