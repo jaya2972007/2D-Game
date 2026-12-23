@@ -59,18 +59,20 @@
   let maintenanceCarts = [];
 
   function initJunctionsForLevel(lvl) {
-    junctions = levelJunctionConfigs[lvl].map((cfg) => ({
-      ...cfg,
-      state: "long",
-      activeBranch: "long",
-      entered: false,
-      locked: false,
-      decided: false,
-      rewarded: false
-    }));
+    junctions = levelJunctionConfigs[lvl].map((cfg, idx) => {
+      // In Level 4, linked switches J2 and J4 start in opposite directions
+      const initialState = lvl === 4 && idx === 1 ? "short" : "long";
+      return {
+        ...cfg,
+        state: initialState,
+        activeBranch: initialState,
+        entered: false,
+        locked: false,
+        decided: false,
+        rewarded: false
+      };
+    });
 
-    // Level 3 & 4: Two maintenance carts across separate shortcuts (J1 & J3) on staggered cycles.
-    // Longer rails remain completely clear.
     if (lvl >= 3) {
       maintenanceCarts = [
         { junctionIndex: 0, phase: 0.0, speed: 0.85, x: junctions[0].shortPts[0].x, y: 135 },
@@ -119,7 +121,6 @@
     return { segLengths, total };
   }
 
-  // Carries remaining travel distance across rail joins
   function samplePath(pts, dist) {
     const { segLengths } = computePathLengths(pts);
     let remaining = Math.max(0, dist);
@@ -216,7 +217,7 @@
 
   function applyToggle(j) {
     j.state = j.state === "short" ? "long" : "short";
-    // Only an earlier change (before entry) redirects the train
+    // Lock the route already occupied without freezing the future point
     if (!j.entered) {
       j.activeBranch = j.state;
     }
@@ -228,7 +229,7 @@
     if (!j) return;
     applyToggle(j);
 
-    // Level 4: Switches 2 and 4 are connected by a visible cable
+    // Level 4: One lever sets linked points J2 & J4 in opposite directions
     if (level === 4) {
       if (index === 1 && junctions[3]) applyToggle(junctions[3]);
       else if (index === 3 && junctions[1]) applyToggle(junctions[1]);
@@ -505,6 +506,21 @@
     ctx.restore();
   }
 
+  function drawRailArrow(x, y, angle, color = "#e0f2fe") {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(7, 0);
+    ctx.lineTo(-5, -5);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(-5, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   function drawTracks() {
     for (const j of junctions) {
       const shortBranch = [{ x: j.x, y: j.y }, ...j.shortPts, { x: j.mergeX, y: j.y }];
@@ -521,6 +537,14 @@
     drawTrackPolyline(activeBlue, "#0284c7", 11);
     ctx.restore();
     drawTrackPolyline(activeBlue, "#7dd3fc", 4);
+
+    // Preview affected rails with directional arrows
+    for (const j of junctions) {
+      const branch = j.state === "short" ? j.shortPts : j.longPts;
+      const midX = (branch[0].x + branch[1].x) / 2;
+      const midY = (branch[0].y + branch[1].y) / 2;
+      drawRailArrow(midX, midY, 0, "#e0f2fe");
+    }
 
     drawSleepers(redTrackPoints);
     drawTrackPolyline(redTrackPoints, "#b91c1c", 10);
@@ -566,6 +590,7 @@
     for (const cart of maintenanceCarts) {
       const j = junctions[cart.junctionIndex];
       const clearance = getCartClearanceSeconds(cart);
+      const isPlannedDelay = !j.entered && j.state === "short";
 
       ctx.save();
       ctx.beginPath();
@@ -578,13 +603,17 @@
 
       ctx.font = "700 10px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillStyle = "#fbbf24";
-      ctx.fillText(`CLEAR ${clearance.toFixed(1)}s`, j.x, j.y - 36);
+      ctx.fillStyle = isPlannedDelay ? "#f87171" : "#fbbf24";
+      ctx.fillText(
+        isPlannedDelay ? `DELAY RISK (${clearance.toFixed(1)}s)` : `CLEAR ${clearance.toFixed(1)}s`,
+        j.x,
+        j.y - 36
+      );
       ctx.restore();
 
       ctx.save();
       ctx.translate(cart.x, cart.y);
-      ctx.fillStyle = "#f59e0b";
+      ctx.fillStyle = isPlannedDelay ? "#ef4444" : "#f59e0b";
       ctx.strokeStyle = "#0f172a";
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -599,8 +628,8 @@
       ctx.save();
       ctx.font = "700 10px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillStyle = "#fbbf24";
-      ctx.fillText("CART", cart.x, cart.y - 13);
+      ctx.fillStyle = isPlannedDelay ? "#fca5a5" : "#fbbf24";
+      ctx.fillText(isPlannedDelay ? "DELAY!" : "CART", cart.x, cart.y - 13);
       ctx.restore();
     }
   }
