@@ -47,7 +47,8 @@
       ...cfg,
       state: "long",
       locked: false,
-      decided: false
+      decided: false,
+      rewarded: false
     }));
   }
 
@@ -89,6 +90,7 @@
     return { segLengths, total };
   }
 
+  // Carries remaining travel distance across rail joins
   function samplePath(pts, dist) {
     const { segLengths } = computePathLengths(pts);
     let remaining = Math.max(0, dist);
@@ -209,7 +211,6 @@
     redTrain.angle = 0;
     redTrain.finished = false;
     redTrain.finishTime = 0;
-    // Level 1: 127 px/s (~6.58s). Level 2: 129 px/s (~6.48s) between 3-short (~6.25s) and any detour (~6.69s+).
     redTrain.speed = level === 1 ? 127 : 129;
 
     scoreEl.textContent = score;
@@ -302,24 +303,27 @@
         blueTrain.angle = pos.angle;
         spawnSteam(blueTrain.x, blueTrain.y, "rgba(186, 230, 253, 0.8)");
 
-        if (level === 1) {
-          // Level 1: Wait at each switch without penalty until Continue
-          for (let i = 0; i < junctions.length; i++) {
-            const j = junctions[i];
-            if (!j.decided && blueTrain.x >= j.x - 4) {
-              blueTrain.x = j.x - 4;
-              raceState = "decision";
-              activeDecisionIndex = i;
-              updateUI();
-              return;
+        for (let i = 0; i < junctions.length; i++) {
+          const j = junctions[i];
+          // Lock each branch as the engine enters its junction
+          if (!j.locked && getNoseX(blueTrain) >= j.x) {
+            j.locked = true;
+          }
+          // Award 100 per successful shortcut when clearing the merge
+          if (!j.rewarded && blueTrain.x >= j.mergeX) {
+            j.rewarded = true;
+            if (j.state === "short") {
+              score += 100;
+              scoreEl.textContent = score;
             }
           }
-        } else {
-          // Level 2: No training pauses; lock each turnout as the train passes it
-          for (const j of junctions) {
-            if (!j.locked && blueTrain.x >= j.x - 4) {
-              j.locked = true;
-            }
+          // Level 1: Wait at each switch without penalty until Continue
+          if (level === 1 && !j.decided && blueTrain.x >= j.x - 4) {
+            blueTrain.x = j.x - 4;
+            raceState = "decision";
+            activeDecisionIndex = i;
+            updateUI();
+            return;
           }
         }
 
@@ -359,8 +363,8 @@
 
         if (winner === "blue") {
           if (unlockedLevel < 2) unlockedLevel = 2;
-          const timeBonus = Math.max(10, Math.round(150 - timer * 10));
-          score += 100 + timeBonus;
+          const finishBonus = Math.max(50, Math.round(200 - timer * 15));
+          score += finishBonus;
           scoreEl.textContent = score;
           updateUI();
         }
@@ -474,7 +478,22 @@
   }
 
   function drawJunctions() {
+    const nextUnlocked = junctions.find((j) => !j.locked);
+
     junctions.forEach((j) => {
+      // Approach marker on the next upcoming unlocked junction
+      if (nextUnlocked && nextUnlocked.id === j.id && raceState !== "finished") {
+        const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(j.x, j.y, 24 + pulse * 4, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(251, 191, 36, ${0.45 + pulse * 0.45})`;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 4]);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.beginPath();
       ctx.arc(j.x, j.y, 17, 0, Math.PI * 2);
@@ -489,6 +508,12 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(`J${j.id}`, j.x, j.y);
+
+      // Lock icon when locked
+      if (j.locked) {
+        ctx.font = "12px system-ui, sans-serif";
+        ctx.fillText("🔒", j.x + 16, j.y - 16);
+      }
 
       ctx.font = "700 10px system-ui, sans-serif";
       ctx.fillStyle = j.state === "short" ? "#38bdf8" : "#fbbf24";
