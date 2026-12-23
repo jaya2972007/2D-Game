@@ -38,23 +38,24 @@
       background: #1e293b;
       border: 1px solid #334155;
       border-radius: 12px;
-      padding: 10px 16px;
+      padding: 10px 14px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
       gap: 8px;
+      flex-wrap: wrap;
     }
     .title-group {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
     }
     .title-group h1 {
-      font-size: 1.1rem;
+      font-size: 1.05rem;
       font-weight: 700;
       letter-spacing: 0.02em;
       color: #f1f5f9;
     }
     .badge {
-      font-size: 0.75rem;
+      font-size: 0.72rem;
       font-weight: 600;
       padding: 3px 8px;
       border-radius: 999px;
@@ -64,22 +65,22 @@
     .stats {
       display: flex;
       align-items: center;
-      gap: 16px;
+      gap: 14px;
     }
     .stat {
       display: flex;
       flex-direction: column;
       align-items: center;
-      min-width: 68px;
+      min-width: 60px;
     }
     .stat-label {
-      font-size: 0.68rem;
+      font-size: 0.65rem;
       text-transform: uppercase;
       letter-spacing: 0.08em;
       color: #94a3b8;
     }
     .stat-value {
-      font-size: 1.15rem;
+      font-size: 1.1rem;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
       color: #38bdf8;
@@ -90,15 +91,15 @@
     .controls {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
     }
     button {
       background: #3b82f6;
       color: #fff;
       border: none;
       border-radius: 8px;
-      padding: 7px 12px;
-      font-size: 0.82rem;
+      padding: 6px 10px;
+      font-size: 0.8rem;
       font-weight: 600;
       cursor: pointer;
       transition: background 0.15s, transform 0.1s;
@@ -151,9 +152,10 @@
       <div class="title-group">
         <h1>Train Switch Race</h1>
         <span class="badge" id="roundBadge">Level 1</span>
-        <button id="lvl1Btn" class="secondary" style="padding:4px 9px;font-size:0.75rem;">L1</button>
-        <button id="lvl2Btn" class="secondary" style="padding:4px 9px;font-size:0.75rem;" disabled>L2 🔒</button>
-        <button id="lvl3Btn" class="secondary" style="padding:4px 9px;font-size:0.75rem;" disabled>L3 🔒</button>
+        <button id="lvl1Btn" class="secondary" style="padding:4px 8px;font-size:0.72rem;">L1</button>
+        <button id="lvl2Btn" class="secondary" style="padding:4px 8px;font-size:0.72rem;" disabled>L2 🔒</button>
+        <button id="lvl3Btn" class="secondary" style="padding:4px 8px;font-size:0.72rem;" disabled>L3 🔒</button>
+        <button id="lvl4Btn" class="secondary" style="padding:4px 8px;font-size:0.72rem;" disabled>L4 🔒</button>
       </div>
       <div class="stats">
         <div class="stat">
@@ -169,6 +171,7 @@
         <button id="j1Btn" class="secondary" title="Toggle Junction 1 (Key 1)">J1: LONG</button>
         <button id="j2Btn" class="secondary" title="Toggle Junction 2 (Key 2)">J2: LONG</button>
         <button id="j3Btn" class="secondary" style="display:none;" title="Toggle Junction 3 (Key 3)">J3: LONG</button>
+        <button id="j4Btn" class="secondary" style="display:none;" title="Toggle Junction 4 (Key 4)">J4: LONG</button>
         <button id="continueBtn" disabled title="Continue Race (Space / Enter)">Continue</button>
         <button id="retryBtn" class="secondary" title="Retry Current Level">Retry</button>
         <button id="restartBtn" title="Restart Game (Key R)">Restart</button>
@@ -178,7 +181,7 @@
     <canvas id="gameCanvas" width="960" height="540"></canvas>
 
     <div class="hint">
-      Click <strong>Levers</strong> or press <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> to switch <strong>SHORT</strong> / <strong>LONG</strong>. Level 3 adds <strong>Maintenance Carts</strong> on shortcuts (longer rails stay clear!). Press <kbd>R</kbd> to restart.
+      Click <strong>Levers</strong> or press <kbd>1</kbd>–<kbd>4</kbd> to switch <strong>SHORT</strong> / <strong>LONG</strong>. In Level 4, <strong>J2 &amp; J4</strong> are cable-linked! Press <kbd>R</kbd> to restart.
     </div>
   </div>
 

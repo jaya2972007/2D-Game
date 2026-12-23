@@ -8,9 +8,11 @@
   const lvl1Btn = document.getElementById("lvl1Btn");
   const lvl2Btn = document.getElementById("lvl2Btn");
   const lvl3Btn = document.getElementById("lvl3Btn");
+  const lvl4Btn = document.getElementById("lvl4Btn");
   const j1Btn = document.getElementById("j1Btn");
   const j2Btn = document.getElementById("j2Btn");
   const j3Btn = document.getElementById("j3Btn");
+  const j4Btn = document.getElementById("j4Btn");
   const continueBtn = document.getElementById("continueBtn");
   const retryBtn = document.getElementById("retryBtn");
   const restartBtn = document.getElementById("restartBtn");
@@ -44,6 +46,12 @@
       { id: 1, x: 140, y: 185, mergeX: 310, shortPts: [{ x: 185, y: 135 }, { x: 265, y: 135 }], longPts: [{ x: 170, y: 265 }, { x: 280, y: 265 }] },
       { id: 2, x: 375, y: 185, mergeX: 545, shortPts: [{ x: 420, y: 135 }, { x: 500, y: 135 }], longPts: [{ x: 405, y: 265 }, { x: 515, y: 265 }] },
       { id: 3, x: 610, y: 185, mergeX: 780, shortPts: [{ x: 655, y: 135 }, { x: 735, y: 135 }], longPts: [{ x: 640, y: 265 }, { x: 750, y: 265 }] }
+    ],
+    4: [
+      { id: 1, x: 115, y: 185, mergeX: 255, shortPts: [{ x: 150, y: 135 }, { x: 220, y: 135 }], longPts: [{ x: 140, y: 260 }, { x: 230, y: 260 }] },
+      { id: 2, x: 295, y: 185, mergeX: 435, shortPts: [{ x: 330, y: 135 }, { x: 400, y: 135 }], longPts: [{ x: 320, y: 260 }, { x: 410, y: 260 }] },
+      { id: 3, x: 475, y: 185, mergeX: 615, shortPts: [{ x: 510, y: 135 }, { x: 580, y: 135 }], longPts: [{ x: 500, y: 260 }, { x: 590, y: 260 }] },
+      { id: 4, x: 655, y: 185, mergeX: 795, shortPts: [{ x: 690, y: 135 }, { x: 760, y: 135 }], longPts: [{ x: 680, y: 260 }, { x: 770, y: 260 }] }
     ]
   };
 
@@ -61,12 +69,12 @@
       rewarded: false
     }));
 
-    // Level 3: Two maintenance carts across separate shortcuts (J1 & J3) on staggered cycles.
-    // Longer rails remain completely clear. Slow cycle makes one detour (~0.44s) faster than waiting (~1.5s+).
-    if (lvl === 3) {
+    // Level 3 & 4: Two maintenance carts across separate shortcuts (J1 & J3) on staggered cycles.
+    // Longer rails remain completely clear.
+    if (lvl >= 3) {
       maintenanceCarts = [
-        { junctionIndex: 0, phase: 0.0, speed: 0.85, x: 225, y: 135 },
-        { junctionIndex: 2, phase: Math.PI, speed: 0.85, x: 695, y: 135 }
+        { junctionIndex: 0, phase: 0.0, speed: 0.85, x: junctions[0].shortPts[0].x, y: 135 },
+        { junctionIndex: 2, phase: Math.PI, speed: 0.85, x: junctions[2].shortPts[0].x, y: 135 }
       ];
     } else {
       maintenanceCarts = [];
@@ -180,6 +188,14 @@
       j3Btn.style.display = "none";
     }
 
+    if (junctions[3]) {
+      j4Btn.style.display = "inline-block";
+      j4Btn.textContent = `J4: ${junctions[3].state.toUpperCase()}`;
+      j4Btn.style.background = junctions[3].state === "short" ? "#0284c7" : "#475569";
+    } else {
+      j4Btn.style.display = "none";
+    }
+
     const isDecision = raceState === "decision";
     continueBtn.style.display = level === 1 ? "inline-block" : "none";
     continueBtn.disabled = !isDecision;
@@ -191,18 +207,31 @@
     lvl3Btn.disabled = unlockedLevel < 3;
     lvl3Btn.textContent = unlockedLevel >= 3 ? "L3" : "L3 🔒";
     lvl3Btn.style.background = level === 3 ? "#0284c7" : "#475569";
+    lvl4Btn.disabled = unlockedLevel < 4;
+    lvl4Btn.textContent = unlockedLevel >= 4 ? "L4" : "L4 🔒";
+    lvl4Btn.style.background = level === 4 ? "#0284c7" : "#475569";
 
     roundBadgeEl.textContent = `Level ${level}`;
+  }
+
+  function applyToggle(j) {
+    j.state = j.state === "short" ? "long" : "short";
+    // Only an earlier change (before entry) redirects the train
+    if (!j.entered) {
+      j.activeBranch = j.state;
+    }
   }
 
   function toggleJunction(index) {
     if (raceState === "finished") return;
     const j = junctions[index];
     if (!j) return;
-    j.state = j.state === "short" ? "long" : "short";
-    // Only an earlier change (before entry) redirects the train
-    if (!j.entered) {
-      j.activeBranch = j.state;
+    applyToggle(j);
+
+    // Level 4: Switches 2 and 4 are connected by a visible cable
+    if (level === 4) {
+      if (index === 1 && junctions[3]) applyToggle(junctions[3]);
+      else if (index === 3 && junctions[1]) applyToggle(junctions[1]);
     }
     updateUI();
   }
@@ -247,7 +276,7 @@
     redTrain.angle = 0;
     redTrain.finished = false;
     redTrain.finishTime = 0;
-    redTrain.speed = level === 1 ? 127 : level === 2 ? 129 : 131;
+    redTrain.speed = level === 1 ? 127 : level === 2 ? 129 : level === 3 ? 131 : 132;
 
     scoreEl.textContent = score;
     timerEl.textContent = "0.00s";
@@ -258,7 +287,7 @@
     if (fullReset) {
       startLevel(1, true);
     } else if (winner === "blue") {
-      const nextLevel = Math.min(3, level + 1);
+      const nextLevel = Math.min(4, level + 1);
       if (unlockedLevel < nextLevel) unlockedLevel = nextLevel;
       startLevel(nextLevel, false);
     } else {
@@ -270,6 +299,7 @@
   j1Btn.addEventListener("click", () => toggleJunction(0));
   j2Btn.addEventListener("click", () => toggleJunction(1));
   j3Btn.addEventListener("click", () => toggleJunction(2));
+  j4Btn.addEventListener("click", () => toggleJunction(3));
   continueBtn.addEventListener("click", continueFromDecision);
   retryBtn.addEventListener("click", () => startLevel(level, false));
   restartBtn.addEventListener("click", () => resetRace(true));
@@ -280,11 +310,15 @@
   lvl3Btn.addEventListener("click", () => {
     if (unlockedLevel >= 3) startLevel(3, false);
   });
+  lvl4Btn.addEventListener("click", () => {
+    if (unlockedLevel >= 4) startLevel(4, false);
+  });
 
   window.addEventListener("keydown", (e) => {
     if (e.key === "1") toggleJunction(0);
     else if (e.key === "2") toggleJunction(1);
     else if (e.key === "3" && junctions[2]) toggleJunction(2);
+    else if (e.key === "4" && junctions[3]) toggleJunction(3);
     else if (e.key === "r" || e.key === "R") resetRace(true);
     else if ((e.key === " " || e.key === "Enter") && raceState === "decision") {
       e.preventDefault();
@@ -334,7 +368,6 @@
       timer += dt;
       timerEl.textContent = `${timer.toFixed(2)}s`;
 
-      // Update maintenance carts on staggered cycles (Level 3 shortcuts only)
       for (const cart of maintenanceCarts) {
         const j = junctions[cart.junctionIndex];
         const t = 0.5 + 0.5 * Math.sin(timer * cart.speed + cart.phase);
@@ -347,7 +380,6 @@
       const bluePts = buildBluePath();
 
       if (!blueTrain.finished) {
-        // Use sprite overlap to stop the engine until the cart clears
         const nextDist = blueTrain.dist + blueTrain.speed * dt;
         const nextPos = samplePath(bluePts, nextDist);
         const blockedByCart = maintenanceCarts.some(
@@ -391,7 +423,6 @@
         }
       }
 
-      // Rival keeps moving during delays
       if (!redTrain.finished) {
         redTrain.dist += redTrain.speed * dt;
         const pos = samplePath(redTrackPoints, redTrain.dist);
@@ -421,7 +452,7 @@
         }
 
         if (winner === "blue") {
-          const nextLevel = Math.min(3, level + 1);
+          const nextLevel = Math.min(4, level + 1);
           if (unlockedLevel < nextLevel) unlockedLevel = nextLevel;
           const finishBonus = Math.max(50, Math.round(200 - timer * 15));
           score += finishBonus;
@@ -431,7 +462,6 @@
       }
     }
 
-    // Update steam particles
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.x += p.vx * dt;
@@ -483,7 +513,6 @@
       drawTrackPolyline(longBranch, "rgba(56, 189, 248, 0.2)", 6, true);
     }
 
-    // Highlight selected blue rail
     const activeBlue = buildBluePath();
     drawSleepers(activeBlue);
     ctx.save();
@@ -493,12 +522,10 @@
     ctx.restore();
     drawTrackPolyline(activeBlue, "#7dd3fc", 4);
 
-    // Red rival track
     drawSleepers(redTrackPoints);
     drawTrackPolyline(redTrackPoints, "#b91c1c", 10);
     drawTrackPolyline(redTrackPoints, "#f87171", 4);
 
-    // Labels
     ctx.save();
     ctx.font = "600 11px system-ui, sans-serif";
     ctx.textAlign = "center";
@@ -514,13 +541,32 @@
     ctx.restore();
   }
 
+  function drawLinkedCable() {
+    if (level !== 4 || junctions.length < 4) return;
+    const j2 = junctions[1];
+    const j4 = junctions[3];
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(j2.x, j2.y + 18);
+    ctx.bezierCurveTo(j2.x, j2.y + 115, j4.x, j4.y + 115, j4.x, j4.y + 18);
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.stroke();
+
+    ctx.font = "700 10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillText("LINKED CABLE (J2 ↔ J4)", (j2.x + j4.x) / 2, j2.y + 102);
+    ctx.restore();
+  }
+
   function drawMaintenanceCarts() {
     const flashOn = Math.floor(performance.now() / 220) % 2 === 0;
     for (const cart of maintenanceCarts) {
       const j = junctions[cart.junctionIndex];
       const clearance = getCartClearanceSeconds(cart);
 
-      // Flash amber lamp before crossing and show clearance time
       ctx.save();
       ctx.beginPath();
       ctx.arc(j.x, j.y - 26, 6, 0, Math.PI * 2);
@@ -536,7 +582,6 @@
       ctx.fillText(`CLEAR ${clearance.toFixed(1)}s`, j.x, j.y - 36);
       ctx.restore();
 
-      // Cart sprite
       ctx.save();
       ctx.translate(cart.x, cart.y);
       ctx.fillStyle = "#f59e0b";
@@ -730,7 +775,7 @@
     ctx.font = "500 18px system-ui, sans-serif";
     ctx.fillText(
       `Time: ${timer.toFixed(2)}s  |  Score: ${score}${
-        winner === "blue" && level < 3 ? `  |  Level ${level + 1} Unlocked!` : ""
+        winner === "blue" && level < 4 ? `  |  Level ${level + 1} Unlocked!` : ""
       }`,
       W / 2,
       H / 2 + 16
@@ -740,7 +785,9 @@
     ctx.font = "500 15px system-ui, sans-serif";
     ctx.fillText(
       winner === "blue"
-        ? `Click anywhere or press Space for Level ${Math.min(3, level + 1)} (R to Restart)`
+        ? level < 4
+          ? `Click anywhere or press Space for Level ${level + 1} (R to Restart)`
+          : "All 4 Levels Complete! Click or press Space to Replay Level 4 (R to Restart)"
         : winner === "tie"
         ? "Click anywhere or press Space to Replay Tie (R to Restart)"
         : "Click anywhere or press Space to Retry (R to Restart)",
@@ -771,6 +818,7 @@
     ctx.restore();
 
     drawTracks();
+    drawLinkedCable();
     drawMaintenanceCarts();
     drawFinishStripe();
     drawJunctions();
