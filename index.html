@@ -153,6 +153,7 @@
         <span class="badge" id="roundBadge">Level 1</span>
         <button id="lvl1Btn" class="secondary" style="padding:4px 9px;font-size:0.75rem;">L1</button>
         <button id="lvl2Btn" class="secondary" style="padding:4px 9px;font-size:0.75rem;" disabled>L2 🔒</button>
+        <button id="lvl3Btn" class="secondary" style="padding:4px 9px;font-size:0.75rem;" disabled>L3 🔒</button>
       </div>
       <div class="stats">
         <div class="stat">
@@ -169,14 +170,15 @@
         <button id="j2Btn" class="secondary" title="Toggle Junction 2 (Key 2)">J2: LONG</button>
         <button id="j3Btn" class="secondary" style="display:none;" title="Toggle Junction 3 (Key 3)">J3: LONG</button>
         <button id="continueBtn" disabled title="Continue Race (Space / Enter)">Continue</button>
-        <button id="restartBtn" title="Restart Race (Key R)">Restart</button>
+        <button id="retryBtn" class="secondary" title="Retry Current Level">Retry</button>
+        <button id="restartBtn" title="Restart Game (Key R)">Restart</button>
       </div>
     </div>
 
     <canvas id="gameCanvas" width="960" height="540"></canvas>
 
     <div class="hint">
-      Click the <strong>Levers</strong> or press <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> to switch between <strong>SHORT</strong> and <strong>LONG</strong>. Level 1 pauses at decisions; Level 2 runs live! Press <kbd>R</kbd> to restart.
+      Click <strong>Levers</strong> or press <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> to switch <strong>SHORT</strong> / <strong>LONG</strong>. Level 3 adds <strong>Maintenance Carts</strong> on shortcuts (longer rails stay clear!). Press <kbd>R</kbd> to restart.
     </div>
   </div>
 

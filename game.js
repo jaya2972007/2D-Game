@@ -7,10 +7,12 @@
   const roundBadgeEl = document.getElementById("roundBadge");
   const lvl1Btn = document.getElementById("lvl1Btn");
   const lvl2Btn = document.getElementById("lvl2Btn");
+  const lvl3Btn = document.getElementById("lvl3Btn");
   const j1Btn = document.getElementById("j1Btn");
   const j2Btn = document.getElementById("j2Btn");
   const j3Btn = document.getElementById("j3Btn");
   const continueBtn = document.getElementById("continueBtn");
+  const retryBtn = document.getElementById("retryBtn");
   const restartBtn = document.getElementById("restartBtn");
 
   const W = canvas.width;
@@ -24,7 +26,7 @@
   let timer = 0;
   let raceState = "running"; // "running" | "decision" | "finished"
   let activeDecisionIndex = null;
-  let winner = null; // "blue" | "red" | "tie"
+  let winner = null; // "blue" | "red" | "tie" | "crash"
   let lastTime = performance.now();
 
   // Level-specific turnout layouts
@@ -37,25 +39,44 @@
       { id: 1, x: 140, y: 185, mergeX: 310, shortPts: [{ x: 185, y: 135 }, { x: 265, y: 135 }], longPts: [{ x: 170, y: 265 }, { x: 280, y: 265 }] },
       { id: 2, x: 375, y: 185, mergeX: 545, shortPts: [{ x: 420, y: 135 }, { x: 500, y: 135 }], longPts: [{ x: 405, y: 265 }, { x: 515, y: 265 }] },
       { id: 3, x: 610, y: 185, mergeX: 780, shortPts: [{ x: 655, y: 135 }, { x: 735, y: 135 }], longPts: [{ x: 640, y: 265 }, { x: 750, y: 265 }] }
+    ],
+    3: [
+      { id: 1, x: 140, y: 185, mergeX: 310, shortPts: [{ x: 185, y: 135 }, { x: 265, y: 135 }], longPts: [{ x: 170, y: 265 }, { x: 280, y: 265 }] },
+      { id: 2, x: 375, y: 185, mergeX: 545, shortPts: [{ x: 420, y: 135 }, { x: 500, y: 135 }], longPts: [{ x: 405, y: 265 }, { x: 515, y: 265 }] },
+      { id: 3, x: 610, y: 185, mergeX: 780, shortPts: [{ x: 655, y: 135 }, { x: 735, y: 135 }], longPts: [{ x: 640, y: 265 }, { x: 750, y: 265 }] }
     ]
   };
 
   let junctions = [];
+  let maintenanceCarts = [];
 
   function initJunctionsForLevel(lvl) {
     junctions = levelJunctionConfigs[lvl].map((cfg) => ({
       ...cfg,
       state: "long",
+      activeBranch: "long",
+      entered: false,
       locked: false,
       decided: false,
       rewarded: false
     }));
+
+    // Level 3: Two maintenance carts across separate shortcuts (J1 & J3) on staggered cycles.
+    // Longer rails remain completely clear.
+    if (lvl === 3) {
+      maintenanceCarts = [
+        { junctionIndex: 0, phase: 0.0, speed: 1.5, x: 225, y: 135 },
+        { junctionIndex: 2, phase: Math.PI, speed: 1.5, x: 695, y: 135 }
+      ];
+    } else {
+      maintenanceCarts = [];
+    }
   }
 
   // Steam particles
   const particles = [];
 
-  // Red track (rival): ~836.1 px to FINISH_X
+  // Red track (rival)
   const redTrackPoints = [
     { x: 60, y: 390 },
     { x: 240, y: 390 },
@@ -70,7 +91,7 @@
     const pts = [{ x: 60, y: 185 }];
     for (const j of junctions) {
       pts.push({ x: j.x, y: j.y });
-      const branch = j.state === "short" ? j.shortPts : j.longPts;
+      const branch = j.activeBranch === "short" ? j.shortPts : j.longPts;
       pts.push(...branch, { x: j.mergeX, y: j.y });
     }
     pts.push({ x: 875, y: 255 }, { x: 915, y: 255 });
@@ -160,6 +181,9 @@
     lvl2Btn.disabled = unlockedLevel < 2;
     lvl2Btn.textContent = unlockedLevel >= 2 ? "L2" : "L2 🔒";
     lvl2Btn.style.background = level === 2 ? "#0284c7" : "#475569";
+    lvl3Btn.disabled = unlockedLevel < 3;
+    lvl3Btn.textContent = unlockedLevel >= 3 ? "L3" : "L3 🔒";
+    lvl3Btn.style.background = level === 3 ? "#0284c7" : "#475569";
 
     roundBadgeEl.textContent = `Level ${level}`;
   }
@@ -167,8 +191,12 @@
   function toggleJunction(index) {
     if (raceState === "finished") return;
     const j = junctions[index];
-    if (!j || j.locked) return;
+    if (!j) return;
     j.state = j.state === "short" ? "long" : "short";
+    // Only an earlier change (before entry) redirects the train
+    if (!j.entered) {
+      j.activeBranch = j.state;
+    }
     updateUI();
   }
 
@@ -211,7 +239,7 @@
     redTrain.angle = 0;
     redTrain.finished = false;
     redTrain.finishTime = 0;
-    redTrain.speed = level === 1 ? 127 : 129;
+    redTrain.speed = level === 1 ? 127 : level === 2 ? 129 : 131;
 
     scoreEl.textContent = score;
     timerEl.textContent = "0.00s";
@@ -222,8 +250,9 @@
     if (fullReset) {
       startLevel(1, true);
     } else if (winner === "blue") {
-      if (unlockedLevel < 2) unlockedLevel = 2;
-      startLevel(2, false);
+      const nextLevel = Math.min(3, level + 1);
+      if (unlockedLevel < nextLevel) unlockedLevel = nextLevel;
+      startLevel(nextLevel, false);
     } else {
       startLevel(level, false);
     }
@@ -234,10 +263,14 @@
   j2Btn.addEventListener("click", () => toggleJunction(1));
   j3Btn.addEventListener("click", () => toggleJunction(2));
   continueBtn.addEventListener("click", continueFromDecision);
+  retryBtn.addEventListener("click", () => startLevel(level, false));
   restartBtn.addEventListener("click", () => resetRace(true));
   lvl1Btn.addEventListener("click", () => startLevel(1, false));
   lvl2Btn.addEventListener("click", () => {
     if (unlockedLevel >= 2) startLevel(2, false);
+  });
+  lvl3Btn.addEventListener("click", () => {
+    if (unlockedLevel >= 3) startLevel(3, false);
   });
 
   window.addEventListener("keydown", (e) => {
@@ -293,6 +326,16 @@
       timer += dt;
       timerEl.textContent = `${timer.toFixed(2)}s`;
 
+      // Update maintenance carts on staggered cycles (Level 3 shortcuts only)
+      for (const cart of maintenanceCarts) {
+        const j = junctions[cart.junctionIndex];
+        const t = 0.5 + 0.5 * Math.sin(timer * cart.speed + cart.phase);
+        const pStart = j.shortPts[0];
+        const pEnd = j.shortPts[1];
+        cart.x = pStart.x + (pEnd.x - pStart.x) * t;
+        cart.y = pStart.y + (pEnd.y - pStart.y) * t;
+      }
+
       const bluePts = buildBluePath();
 
       if (!blueTrain.finished) {
@@ -303,21 +346,28 @@
         blueTrain.angle = pos.angle;
         spawnSteam(blueTrain.x, blueTrain.y, "rgba(186, 230, 253, 0.8)");
 
+        // Check maintenance cart collision
+        for (const cart of maintenanceCarts) {
+          if (Math.hypot(blueTrain.x - cart.x, blueTrain.y - cart.y) < 22) {
+            raceState = "finished";
+            winner = "crash";
+            return;
+          }
+        }
+
         for (let i = 0; i < junctions.length; i++) {
           const j = junctions[i];
-          // Lock each branch as the engine enters its junction
-          if (!j.locked && getNoseX(blueTrain) >= j.x) {
+          if (!j.entered && getNoseX(blueTrain) >= j.x) {
+            j.entered = true;
             j.locked = true;
           }
-          // Award 100 per successful shortcut when clearing the merge
           if (!j.rewarded && blueTrain.x >= j.mergeX) {
             j.rewarded = true;
-            if (j.state === "short") {
+            if (j.activeBranch === "short") {
               score += 100;
               scoreEl.textContent = score;
             }
           }
-          // Level 1: Wait at each switch without penalty until Continue
           if (level === 1 && !j.decided && blueTrain.x >= j.x - 4) {
             blueTrain.x = j.x - 4;
             raceState = "decision";
@@ -362,7 +412,8 @@
         }
 
         if (winner === "blue") {
-          if (unlockedLevel < 2) unlockedLevel = 2;
+          const nextLevel = Math.min(3, level + 1);
+          if (unlockedLevel < nextLevel) unlockedLevel = nextLevel;
           const finishBonus = Math.max(50, Math.round(200 - timer * 15));
           score += finishBonus;
           scoreEl.textContent = score;
@@ -454,6 +505,31 @@
     ctx.restore();
   }
 
+  function drawMaintenanceCarts() {
+    for (const cart of maintenanceCarts) {
+      ctx.save();
+      ctx.translate(cart.x, cart.y);
+      ctx.fillStyle = "#f59e0b";
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-12, -8, 24, 16, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#78350f";
+      ctx.fillRect(-6, -4, 12, 8);
+      ctx.restore();
+
+      ctx.save();
+      ctx.font = "700 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fbbf24";
+      ctx.fillText("CART", cart.x, cart.y - 13);
+      ctx.restore();
+    }
+  }
+
   function drawFinishStripe() {
     const topY = 225;
     const height = 120;
@@ -481,7 +557,6 @@
     const nextUnlocked = junctions.find((j) => !j.locked);
 
     junctions.forEach((j) => {
-      // Approach marker on the next upcoming unlocked junction
       if (nextUnlocked && nextUnlocked.id === j.id && raceState !== "finished") {
         const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
         ctx.save();
@@ -509,7 +584,6 @@
       ctx.textBaseline = "middle";
       ctx.fillText(`J${j.id}`, j.x, j.y);
 
-      // Lock icon when locked
       if (j.locked) {
         ctx.font = "12px system-ui, sans-serif";
         ctx.fillText("🔒", j.x + 16, j.y - 16);
@@ -617,6 +691,8 @@
         ? "BLUE TRAIN WINS!"
         : winner === "tie"
         ? "PHOTO-FINISH TIE!"
+        : winner === "crash"
+        ? "CART COLLISION!"
         : "RED RIVAL WINS!",
       W / 2,
       H / 2 - 24
@@ -626,7 +702,7 @@
     ctx.font = "500 18px system-ui, sans-serif";
     ctx.fillText(
       `Time: ${timer.toFixed(2)}s  |  Score: ${score}${
-        winner === "blue" && level === 1 ? "  |  Level 2 Unlocked!" : ""
+        winner === "blue" && level < 3 ? `  |  Level ${level + 1} Unlocked!` : ""
       }`,
       W / 2,
       H / 2 + 16
@@ -636,7 +712,7 @@
     ctx.font = "500 15px system-ui, sans-serif";
     ctx.fillText(
       winner === "blue"
-        ? "Click anywhere or press Space for Level 2 (R to Restart)"
+        ? `Click anywhere or press Space for Level ${Math.min(3, level + 1)} (R to Restart)`
         : winner === "tie"
         ? "Click anywhere or press Space to Replay Tie (R to Restart)"
         : "Click anywhere or press Space to Retry (R to Restart)",
@@ -667,6 +743,7 @@
     ctx.restore();
 
     drawTracks();
+    drawMaintenanceCarts();
     drawFinishStripe();
     drawJunctions();
     drawParticles();
