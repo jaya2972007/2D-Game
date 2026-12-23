@@ -4,6 +4,8 @@
 
   const scoreEl = document.getElementById("scoreVal");
   const timerEl = document.getElementById("timerVal");
+  const distEl = document.getElementById("distVal");
+  const leadEl = document.getElementById("leadVal");
   const roundBadgeEl = document.getElementById("roundBadge");
   const lvl1Btn = document.getElementById("lvl1Btn");
   const lvl2Btn = document.getElementById("lvl2Btn");
@@ -14,6 +16,7 @@
   const j2Btn = document.getElementById("j2Btn");
   const j3Btn = document.getElementById("j3Btn");
   const j4Btn = document.getElementById("j4Btn");
+  const boostBtn = document.getElementById("boostBtn");
   const continueBtn = document.getElementById("continueBtn");
   const retryBtn = document.getElementById("retryBtn");
   const restartBtn = document.getElementById("restartBtn");
@@ -32,14 +35,12 @@
   let winner = null; // "blue" | "red" | "tie"
   let lastTime = performance.now();
 
-  // Night station stars for Level 5
   const stars = Array.from({ length: 45 }, (_, i) => ({
     x: (i * 97 + 23) % W,
     y: (i * 53 + 17) % 140,
     r: (i % 2) + 1
   }));
 
-  // Level-specific turnout layouts
   const levelJunctionConfigs = {
     1: [
       { id: 1, x: 205, y: 185, mergeX: 435, shortPts: [{ x: 270, y: 130 }, { x: 370, y: 130 }], longPts: [{ x: 245, y: 275 }, { x: 395, y: 275 }] },
@@ -96,10 +97,8 @@
     }
   }
 
-  // Steam particles
   const particles = [];
 
-  // Red track (rival)
   const redTrackPoints = [
     { x: 60, y: 390 },
     { x: 240, y: 390 },
@@ -155,7 +154,6 @@
     return { x: last.x, y: last.y, angle: 0 };
   }
 
-  // Trains
   const blueTrain = {
     dist: 0,
     speed: 145,
@@ -163,6 +161,9 @@
     y: 185,
     angle: 0,
     blocked: false,
+    wasBlocked: false,
+    boostAvailable: true,
+    boostRemaining: 0,
     finished: false,
     finishTime: 0
   };
@@ -185,6 +186,23 @@
     const angle = (timer * cart.speed + cart.phase) % (Math.PI * 2);
     const remainingAngle = (Math.PI * 2 - angle) % (Math.PI * 2);
     return Math.max(0.1, remainingAngle / cart.speed);
+  }
+
+  function updateTelemetry() {
+    const bluePts = buildBluePath();
+    const blueTotal = computePathLengths(bluePts).total - 40;
+    const redTotal = computePathLengths(redTrackPoints).total - 40;
+
+    const blueRem = Math.max(0, blueTotal - blueTrain.dist);
+    const redRem = Math.max(0, redTotal - redTrain.dist);
+
+    distEl.textContent = `${Math.round(blueRem)}m`;
+
+    const blueProj = blueRem / blueTrain.speed;
+    const redProj = redRem / redTrain.speed;
+    const lead = redProj - blueProj;
+    leadEl.textContent = `${lead >= 0 ? "+" : ""}${lead.toFixed(2)}s`;
+    leadEl.style.color = lead >= 0 ? "#4ade80" : "#f87171";
   }
 
   function updateUI() {
@@ -213,6 +231,16 @@
     const isDecision = raceState === "decision";
     continueBtn.style.display = level === 1 ? "inline-block" : "none";
     continueBtn.disabled = !isDecision;
+
+    boostBtn.disabled = raceState !== "running" || !blueTrain.boostAvailable;
+    boostBtn.textContent =
+      blueTrain.boostRemaining > 0
+        ? `BOOST ${blueTrain.boostRemaining.toFixed(1)}s`
+        : blueTrain.boostAvailable
+        ? "Boost: READY"
+        : "Boost: USED";
+    boostBtn.style.background =
+      blueTrain.boostRemaining > 0 ? "#f59e0b" : blueTrain.boostAvailable ? "#3b82f6" : "#475569";
 
     lvl1Btn.style.background = level === 1 ? "#0284c7" : "#475569";
     lvl2Btn.disabled = unlockedLevel < 2;
@@ -251,6 +279,13 @@
     updateUI();
   }
 
+  function activateBoost() {
+    if (raceState !== "running" || !blueTrain.boostAvailable) return;
+    blueTrain.boostAvailable = false;
+    blueTrain.boostRemaining = 3.0;
+    updateUI();
+  }
+
   function continueFromDecision() {
     if (raceState !== "decision" || activeDecisionIndex === null) return;
     junctions[activeDecisionIndex].locked = true;
@@ -282,6 +317,9 @@
     blueTrain.y = 185;
     blueTrain.angle = 0;
     blueTrain.blocked = false;
+    blueTrain.wasBlocked = false;
+    blueTrain.boostAvailable = true;
+    blueTrain.boostRemaining = 0;
     blueTrain.finished = false;
     blueTrain.finishTime = 0;
 
@@ -296,6 +334,7 @@
 
     scoreEl.textContent = score;
     timerEl.textContent = "0.00s";
+    updateTelemetry();
     updateUI();
   }
 
@@ -311,11 +350,11 @@
     }
   }
 
-  // Input listeners
   j1Btn.addEventListener("click", () => toggleJunction(0));
   j2Btn.addEventListener("click", () => toggleJunction(1));
   j3Btn.addEventListener("click", () => toggleJunction(2));
   j4Btn.addEventListener("click", () => toggleJunction(3));
+  boostBtn.addEventListener("click", activateBoost);
   continueBtn.addEventListener("click", continueFromDecision);
   retryBtn.addEventListener("click", () => startLevel(level, false));
   restartBtn.addEventListener("click", () => resetRace(true));
@@ -342,6 +381,9 @@
     else if ((e.key === " " || e.key === "Enter") && raceState === "decision") {
       e.preventDefault();
       continueFromDecision();
+    } else if (e.key === " " && raceState === "running") {
+      e.preventDefault();
+      activateBoost();
     } else if ((e.key === " " || e.key === "Enter") && raceState === "finished") {
       e.preventDefault();
       resetRace(false);
@@ -364,8 +406,12 @@
       const j = junctions[i];
       if (Math.hypot(mx - j.x, my - j.y) <= 34) {
         toggleJunction(i);
-        break;
+        return;
       }
+    }
+
+    if (raceState === "running") {
+      activateBoost();
     }
   });
 
@@ -399,14 +445,22 @@
       const bluePts = buildBluePath();
 
       if (!blueTrain.finished) {
-        const nextDist = blueTrain.dist + blueTrain.speed * dt;
+        if (blueTrain.boostRemaining > 0) {
+          blueTrain.boostRemaining = Math.max(0, blueTrain.boostRemaining - dt);
+          updateUI();
+        }
+        const effectiveSpeed =
+          blueTrain.boostRemaining > 0 ? blueTrain.speed * 1.4 : blueTrain.speed;
+        const nextDist = blueTrain.dist + effectiveSpeed * dt;
         const nextPos = samplePath(bluePts, nextDist);
         const blockedByCart = maintenanceCarts.some(
           (cart) => Math.abs(nextPos.x - cart.x) < 28 && Math.abs(nextPos.y - cart.y) < 18
         );
 
         blueTrain.blocked = blockedByCart;
-        if (!blockedByCart) {
+        if (blockedByCart) {
+          blueTrain.wasBlocked = true;
+        } else {
           blueTrain.dist = nextDist;
           blueTrain.x = nextPos.x;
           blueTrain.y = nextPos.y;
@@ -456,6 +510,8 @@
         }
       }
 
+      updateTelemetry();
+
       if (blueTrain.finished || redTrain.finished) {
         raceState = "finished";
         if (blueTrain.finished && redTrain.finished) {
@@ -474,7 +530,8 @@
           const nextLevel = Math.min(5, level + 1);
           if (unlockedLevel < nextLevel) unlockedLevel = nextLevel;
           const finishBonus = Math.max(50, Math.round(200 - timer * 15));
-          score += finishBonus;
+          const noDelayBonus = blueTrain.wasBlocked ? 0 : 150;
+          score += finishBonus + noDelayBonus;
           scoreEl.textContent = score;
           updateUI();
         }
@@ -497,13 +554,11 @@
     ctx.fillStyle = "#060b18";
     ctx.fillRect(0, 0, W, H);
 
-    // Stars
     for (const s of stars) {
       ctx.fillStyle = "rgba(226, 232, 240, 0.65)";
       ctx.fillRect(s.x, s.y, s.r, s.r);
     }
 
-    // Station lamp glows
     for (const j of junctions) {
       const grad = ctx.createRadialGradient(j.x, j.y, 4, j.x, j.y, 64);
       grad.addColorStop(0, "rgba(251, 191, 36, 0.16)");
@@ -844,10 +899,9 @@
 
     ctx.fillStyle = "#e2e8f0";
     ctx.font = "500 18px system-ui, sans-serif";
+    const cleanRunText = winner === "blue" && !blueTrain.wasBlocked ? "  |  Clean Run +150!" : "";
     ctx.fillText(
-      `Time: ${timer.toFixed(2)}s  |  Score: ${score}${
-        winner === "blue" && level < 5 ? `  |  Level ${level + 1} Unlocked!` : ""
-      }`,
+      `Time: ${timer.toFixed(2)}s  |  Score: ${score}${cleanRunText}`,
       W / 2,
       H / 2 + 16
     );
@@ -897,7 +951,12 @@
     drawJunctions();
     drawParticles();
     drawTrain(redTrain, "#dc2626", "#fca5a5", "RIVAL");
-    drawTrain(blueTrain, "#0284c7", "#7dd3fc", blueTrain.blocked ? "WAITING..." : "YOU");
+    drawTrain(
+      blueTrain,
+      "#0284c7",
+      "#7dd3fc",
+      blueTrain.blocked ? "WAITING..." : blueTrain.boostRemaining > 0 ? "BOOST!" : "YOU"
+    );
     drawDecisionBanner();
     drawFinishOverlay();
   }

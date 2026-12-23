@@ -28,7 +28,7 @@
       flex-direction: column;
       align-items: center;
       gap: 10px;
-      width: min(98vw, 1020px);
+      width: min(98vw, 1040px);
     }
     .hud {
       width: 100%;
@@ -65,22 +65,22 @@
     .stats {
       display: flex;
       align-items: center;
-      gap: 14px;
+      gap: 12px;
     }
     .stat {
       display: flex;
       flex-direction: column;
       align-items: center;
-      min-width: 60px;
+      min-width: 58px;
     }
     .stat-label {
-      font-size: 0.65rem;
+      font-size: 0.62rem;
       text-transform: uppercase;
       letter-spacing: 0.08em;
       color: #94a3b8;
     }
     .stat-value {
-      font-size: 1.1rem;
+      font-size: 1.02rem;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
       color: #38bdf8;
@@ -167,12 +167,21 @@
           <span class="stat-label">Timer</span>
           <span class="stat-value timer" id="timerVal">0.00s</span>
         </div>
+        <div class="stat">
+          <span class="stat-label">To Finish</span>
+          <span class="stat-value" id="distVal">0m</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Proj Lead</span>
+          <span class="stat-value" id="leadVal">+0.00s</span>
+        </div>
       </div>
       <div class="controls">
         <button id="j1Btn" class="secondary" title="Toggle Junction 1 (Key 1)">J1: LONG</button>
         <button id="j2Btn" class="secondary" title="Toggle Junction 2 (Key 2)">J2: LONG</button>
         <button id="j3Btn" class="secondary" style="display:none;" title="Toggle Junction 3 (Key 3)">J3: LONG</button>
         <button id="j4Btn" class="secondary" style="display:none;" title="Toggle Junction 4 (Key 4)">J4: LONG</button>
+        <button id="boostBtn" title="3s Speed Boost +40% (Space / Tap)">Boost: READY</button>
         <button id="continueBtn" disabled title="Continue Race (Space / Enter)">Continue</button>
         <button id="retryBtn" class="secondary" title="Retry Current Level">Retry</button>
         <button id="restartBtn" title="Restart Game (Key R)">Restart</button>
@@ -182,7 +191,7 @@
     <canvas id="gameCanvas" width="960" height="540"></canvas>
 
     <div class="hint">
-      Click <strong>Levers</strong> or press <kbd>1</kbd>–<kbd>4</kbd> to switch <strong>SHORT</strong> / <strong>LONG</strong>. Level 5 is the <strong>Night Station</strong> with 4 switches, linked points, 2 carts &amp; a faster rival! Press <kbd>R</kbd> to restart.
+      Click <strong>Levers</strong> or press <kbd>1</kbd>–<kbd>4</kbd> to switch <strong>SHORT</strong> / <strong>LONG</strong>. Press <kbd>Space</kbd> or tap to trigger your <strong>3s +40% Boost</strong>. Win without blocking delays for a bonus!
     </div>
   </div>
 
