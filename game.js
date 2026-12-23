@@ -5,8 +5,11 @@
   const scoreEl = document.getElementById("scoreVal");
   const timerEl = document.getElementById("timerVal");
   const roundBadgeEl = document.getElementById("roundBadge");
+  const lvl1Btn = document.getElementById("lvl1Btn");
+  const lvl2Btn = document.getElementById("lvl2Btn");
   const j1Btn = document.getElementById("j1Btn");
   const j2Btn = document.getElementById("j2Btn");
+  const j3Btn = document.getElementById("j3Btn");
   const continueBtn = document.getElementById("continueBtn");
   const restartBtn = document.getElementById("restartBtn");
 
@@ -24,11 +27,29 @@
   let winner = null; // "blue" | "red" | "tie"
   let lastTime = performance.now();
 
-  // Junction states: "short" or "long"
-  const junctions = [
-    { id: 1, x: 205, y: 185, state: "long", locked: false, decided: false },
-    { id: 2, x: 525, y: 185, state: "long", locked: false, decided: false }
-  ];
+  // Level-specific turnout layouts
+  const levelJunctionConfigs = {
+    1: [
+      { id: 1, x: 205, y: 185, mergeX: 435, shortPts: [{ x: 270, y: 130 }, { x: 370, y: 130 }], longPts: [{ x: 245, y: 275 }, { x: 395, y: 275 }] },
+      { id: 2, x: 525, y: 185, mergeX: 755, shortPts: [{ x: 590, y: 130 }, { x: 690, y: 130 }], longPts: [{ x: 565, y: 275 }, { x: 715, y: 275 }] }
+    ],
+    2: [
+      { id: 1, x: 140, y: 185, mergeX: 310, shortPts: [{ x: 185, y: 135 }, { x: 265, y: 135 }], longPts: [{ x: 170, y: 265 }, { x: 280, y: 265 }] },
+      { id: 2, x: 375, y: 185, mergeX: 545, shortPts: [{ x: 420, y: 135 }, { x: 500, y: 135 }], longPts: [{ x: 405, y: 265 }, { x: 515, y: 265 }] },
+      { id: 3, x: 610, y: 185, mergeX: 780, shortPts: [{ x: 655, y: 135 }, { x: 735, y: 135 }], longPts: [{ x: 640, y: 265 }, { x: 750, y: 265 }] }
+    ]
+  };
+
+  let junctions = [];
+
+  function initJunctionsForLevel(lvl) {
+    junctions = levelJunctionConfigs[lvl].map((cfg) => ({
+      ...cfg,
+      state: "long",
+      locked: false,
+      decided: false
+    }));
+  }
 
   // Steam particles
   const particles = [];
@@ -44,26 +65,13 @@
     { x: 915, y: 315 }
   ];
 
-  function buildBluePath(j1State, j2State) {
-    const pts = [
-      { x: 60, y: 185 },
-      { x: 205, y: 185 }
-    ];
-
-    if (j1State === "short") {
-      pts.push({ x: 270, y: 130 }, { x: 370, y: 130 }, { x: 435, y: 185 });
-    } else {
-      pts.push({ x: 245, y: 275 }, { x: 395, y: 275 }, { x: 435, y: 185 });
+  function buildBluePath() {
+    const pts = [{ x: 60, y: 185 }];
+    for (const j of junctions) {
+      pts.push({ x: j.x, y: j.y });
+      const branch = j.state === "short" ? j.shortPts : j.longPts;
+      pts.push(...branch, { x: j.mergeX, y: j.y });
     }
-
-    pts.push({ x: 525, y: 185 });
-
-    if (j2State === "short") {
-      pts.push({ x: 590, y: 130 }, { x: 690, y: 130 }, { x: 755, y: 185 });
-    } else {
-      pts.push({ x: 565, y: 275 }, { x: 715, y: 275 }, { x: 755, y: 185 });
-    }
-
     pts.push({ x: 875, y: 255 }, { x: 915, y: 255 });
     return pts;
   }
@@ -105,7 +113,7 @@
   // Trains
   const blueTrain = {
     dist: 0,
-    speed: 145, // two shortcuts ~6.31s, one detour ~6.84s, two detours ~7.37s
+    speed: 145,
     x: 60,
     y: 185,
     angle: 0,
@@ -115,7 +123,7 @@
 
   const redTrain = {
     dist: 0,
-    speed: 127, // Level 1: ~6.58s (between two shortcuts and any detour)
+    speed: 127,
     x: 60,
     y: 390,
     angle: 0,
@@ -127,25 +135,39 @@
     return train.x + Math.cos(train.angle) * 20;
   }
 
-  function updateJunctionButtons() {
+  function updateUI() {
     j1Btn.textContent = `J1: ${junctions[0].state.toUpperCase()}`;
     j1Btn.style.background = junctions[0].state === "short" ? "#0284c7" : "#475569";
 
     j2Btn.textContent = `J2: ${junctions[1].state.toUpperCase()}`;
     j2Btn.style.background = junctions[1].state === "short" ? "#0284c7" : "#475569";
 
+    if (junctions[2]) {
+      j3Btn.style.display = "inline-block";
+      j3Btn.textContent = `J3: ${junctions[2].state.toUpperCase()}`;
+      j3Btn.style.background = junctions[2].state === "short" ? "#0284c7" : "#475569";
+    } else {
+      j3Btn.style.display = "none";
+    }
+
     const isDecision = raceState === "decision";
+    continueBtn.style.display = level === 1 ? "inline-block" : "none";
     continueBtn.disabled = !isDecision;
-    continueBtn.style.opacity = isDecision ? "1" : "0.45";
-    continueBtn.style.cursor = isDecision ? "pointer" : "not-allowed";
+
+    lvl1Btn.style.background = level === 1 ? "#0284c7" : "#475569";
+    lvl2Btn.disabled = unlockedLevel < 2;
+    lvl2Btn.textContent = unlockedLevel >= 2 ? "L2" : "L2 🔒";
+    lvl2Btn.style.background = level === 2 ? "#0284c7" : "#475569";
+
+    roundBadgeEl.textContent = `Level ${level}`;
   }
 
   function toggleJunction(index) {
     if (raceState === "finished") return;
     const j = junctions[index];
-    if (j.locked) return;
+    if (!j || j.locked) return;
     j.state = j.state === "short" ? "long" : "short";
-    updateJunctionButtons();
+    updateUI();
   }
 
   function continueFromDecision() {
@@ -154,17 +176,16 @@
     junctions[activeDecisionIndex].decided = true;
     activeDecisionIndex = null;
     raceState = "running";
-    updateJunctionButtons();
+    updateUI();
   }
 
-  function resetRace(fullReset = false) {
+  function startLevel(targetLevel, fullReset = false) {
     if (fullReset) {
       score = 0;
-      level = 1;
       unlockedLevel = 1;
-    } else if (winner === "blue") {
-      if (unlockedLevel < 2) unlockedLevel = 2;
-      level = Math.min(2, level + 1);
+      level = 1;
+    } else {
+      level = targetLevel;
     }
 
     timer = 0;
@@ -173,38 +194,55 @@
     winner = null;
     particles.length = 0;
 
-    junctions[0].state = "long";
-    junctions[0].locked = false;
-    junctions[0].decided = false;
-    junctions[1].state = "long";
-    junctions[1].locked = false;
-    junctions[1].decided = false;
+    initJunctionsForLevel(level);
 
     blueTrain.dist = 0;
+    blueTrain.x = 60;
+    blueTrain.y = 185;
+    blueTrain.angle = 0;
     blueTrain.finished = false;
     blueTrain.finishTime = 0;
 
     redTrain.dist = 0;
+    redTrain.x = 60;
+    redTrain.y = 390;
+    redTrain.angle = 0;
     redTrain.finished = false;
     redTrain.finishTime = 0;
-    // Level 1: 127 (~6.58s), Level 2: 130 (~6.43s) — both between two shortcuts (~6.31s) and detours (~6.84s+)
-    redTrain.speed = level === 1 ? 127 : 130;
+    // Level 1: 127 px/s (~6.58s). Level 2: 129 px/s (~6.48s) between 3-short (~6.25s) and any detour (~6.69s+).
+    redTrain.speed = level === 1 ? 127 : 129;
 
     scoreEl.textContent = score;
     timerEl.textContent = "0.00s";
-    roundBadgeEl.textContent = `Level ${level}${unlockedLevel >= 2 && level === 1 ? " (L2 Unlocked)" : ""}`;
-    updateJunctionButtons();
+    updateUI();
+  }
+
+  function resetRace(fullReset = false) {
+    if (fullReset) {
+      startLevel(1, true);
+    } else if (winner === "blue") {
+      if (unlockedLevel < 2) unlockedLevel = 2;
+      startLevel(2, false);
+    } else {
+      startLevel(level, false);
+    }
   }
 
   // Input listeners
   j1Btn.addEventListener("click", () => toggleJunction(0));
   j2Btn.addEventListener("click", () => toggleJunction(1));
+  j3Btn.addEventListener("click", () => toggleJunction(2));
   continueBtn.addEventListener("click", continueFromDecision);
   restartBtn.addEventListener("click", () => resetRace(true));
+  lvl1Btn.addEventListener("click", () => startLevel(1, false));
+  lvl2Btn.addEventListener("click", () => {
+    if (unlockedLevel >= 2) startLevel(2, false);
+  });
 
   window.addEventListener("keydown", (e) => {
     if (e.key === "1") toggleJunction(0);
     else if (e.key === "2") toggleJunction(1);
+    else if (e.key === "3" && junctions[2]) toggleJunction(2);
     else if (e.key === "r" || e.key === "R") resetRace(true);
     else if ((e.key === " " || e.key === "Enter") && raceState === "decision") {
       e.preventDefault();
@@ -254,7 +292,7 @@
       timer += dt;
       timerEl.textContent = `${timer.toFixed(2)}s`;
 
-      const bluePts = buildBluePath(junctions[0].state, junctions[1].state);
+      const bluePts = buildBluePath();
 
       if (!blueTrain.finished) {
         blueTrain.dist += blueTrain.speed * dt;
@@ -264,15 +302,24 @@
         blueTrain.angle = pos.angle;
         spawnSteam(blueTrain.x, blueTrain.y, "rgba(186, 230, 253, 0.8)");
 
-        // Wait at each switch without penalty until Continue
-        for (let i = 0; i < junctions.length; i++) {
-          const j = junctions[i];
-          if (!j.decided && blueTrain.x >= j.x - 4) {
-            blueTrain.x = j.x - 4;
-            raceState = "decision";
-            activeDecisionIndex = i;
-            updateJunctionButtons();
-            return;
+        if (level === 1) {
+          // Level 1: Wait at each switch without penalty until Continue
+          for (let i = 0; i < junctions.length; i++) {
+            const j = junctions[i];
+            if (!j.decided && blueTrain.x >= j.x - 4) {
+              blueTrain.x = j.x - 4;
+              raceState = "decision";
+              activeDecisionIndex = i;
+              updateUI();
+              return;
+            }
+          }
+        } else {
+          // Level 2: No training pauses; lock each turnout as the train passes it
+          for (const j of junctions) {
+            if (!j.locked && blueTrain.x >= j.x - 4) {
+              j.locked = true;
+            }
           }
         }
 
@@ -315,6 +362,7 @@
           const timeBonus = Math.max(10, Math.round(150 - timer * 10));
           score += 100 + timeBonus;
           scoreEl.textContent = score;
+          updateUI();
         }
       }
     }
@@ -364,38 +412,15 @@
   }
 
   function drawTracks() {
-    const j1Short = [
-      { x: 205, y: 185 },
-      { x: 270, y: 130 },
-      { x: 370, y: 130 },
-      { x: 435, y: 185 }
-    ];
-    const j1Long = [
-      { x: 205, y: 185 },
-      { x: 245, y: 275 },
-      { x: 395, y: 275 },
-      { x: 435, y: 185 }
-    ];
-    const j2Short = [
-      { x: 525, y: 185 },
-      { x: 590, y: 130 },
-      { x: 690, y: 130 },
-      { x: 755, y: 185 }
-    ];
-    const j2Long = [
-      { x: 525, y: 185 },
-      { x: 565, y: 275 },
-      { x: 715, y: 275 },
-      { x: 755, y: 185 }
-    ];
-
-    drawTrackPolyline(j1Short, "rgba(56, 189, 248, 0.2)", 6, true);
-    drawTrackPolyline(j1Long, "rgba(56, 189, 248, 0.2)", 6, true);
-    drawTrackPolyline(j2Short, "rgba(56, 189, 248, 0.2)", 6, true);
-    drawTrackPolyline(j2Long, "rgba(56, 189, 248, 0.2)", 6, true);
+    for (const j of junctions) {
+      const shortBranch = [{ x: j.x, y: j.y }, ...j.shortPts, { x: j.mergeX, y: j.y }];
+      const longBranch = [{ x: j.x, y: j.y }, ...j.longPts, { x: j.mergeX, y: j.y }];
+      drawTrackPolyline(shortBranch, "rgba(56, 189, 248, 0.2)", 6, true);
+      drawTrackPolyline(longBranch, "rgba(56, 189, 248, 0.2)", 6, true);
+    }
 
     // Highlight selected blue rail
-    const activeBlue = buildBluePath(junctions[0].state, junctions[1].state);
+    const activeBlue = buildBluePath();
     drawSleepers(activeBlue);
     ctx.save();
     ctx.shadowColor = "#38bdf8";
@@ -411,17 +436,17 @@
 
     // Labels
     ctx.save();
-    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.font = "600 11px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillStyle = junctions[0].state === "short" ? "#38bdf8" : "#64748b";
-    ctx.fillText("SHORT", 320, 114);
-    ctx.fillStyle = junctions[0].state === "long" ? "#38bdf8" : "#64748b";
-    ctx.fillText("LONG", 320, 298);
-
-    ctx.fillStyle = junctions[1].state === "short" ? "#38bdf8" : "#64748b";
-    ctx.fillText("SHORT", 640, 114);
-    ctx.fillStyle = junctions[1].state === "long" ? "#38bdf8" : "#64748b";
-    ctx.fillText("LONG", 640, 298);
+    for (const j of junctions) {
+      const midX = (j.x + j.mergeX) / 2;
+      const topY = j.shortPts[0].y - 14;
+      const botY = j.longPts[0].y + 20;
+      ctx.fillStyle = j.state === "short" ? "#38bdf8" : "#64748b";
+      ctx.fillText("SHORT", midX, topY);
+      ctx.fillStyle = j.state === "long" ? "#38bdf8" : "#64748b";
+      ctx.fillText("LONG", midX, botY);
+    }
     ctx.restore();
   }
 
@@ -452,7 +477,7 @@
     junctions.forEach((j) => {
       ctx.save();
       ctx.beginPath();
-      ctx.arc(j.x, j.y, 18, 0, Math.PI * 2);
+      ctx.arc(j.x, j.y, 17, 0, Math.PI * 2);
       ctx.fillStyle = j.locked ? "#334155" : "#0f172a";
       ctx.fill();
       ctx.lineWidth = 3;
@@ -467,7 +492,7 @@
 
       ctx.font = "700 10px system-ui, sans-serif";
       ctx.fillStyle = j.state === "short" ? "#38bdf8" : "#fbbf24";
-      ctx.fillText(j.state.toUpperCase(), j.x, j.y + 28);
+      ctx.fillText(j.state.toUpperCase(), j.x, j.y + 26);
       ctx.restore();
     });
   }
@@ -634,7 +659,6 @@
     requestAnimationFrame(loop);
   }
 
-  roundBadgeEl.textContent = `Level ${level}`;
-  updateJunctionButtons();
+  startLevel(1, true);
   requestAnimationFrame(loop);
 })();
