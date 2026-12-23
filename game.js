@@ -16,7 +16,8 @@
 
   // Game state
   let score = 0;
-  let round = 1;
+  let level = 1;
+  let unlockedLevel = 1;
   let timer = 0;
   let raceState = "running"; // "running" | "decision" | "finished"
   let activeDecisionIndex = null;
@@ -24,7 +25,6 @@
   let lastTime = performance.now();
 
   // Junction states: "short" or "long"
-  // Start as "long" so the player must actively switch them to "short" to win!
   const junctions = [
     { id: 1, x: 205, y: 185, state: "long", locked: false, decided: false },
     { id: 2, x: 525, y: 185, state: "long", locked: false, decided: false }
@@ -33,20 +33,7 @@
   // Steam particles
   const particles = [];
 
-  // Track geometry helpers
-  // Blue track:
-  // Segment 0 (Start -> J1): (60, 185) -> (205, 185)
-  // Junction 1:
-  //   Short: (205, 185) -> (270, 130) -> (370, 130) -> (435, 185)
-  //   Long:  (205, 185) -> (250, 275) -> (390, 275) -> (435, 185)
-  // Segment 1 (Merge1 -> J2): (435, 185) -> (525, 185)
-  // Junction 2:
-  //   Short: (525, 185) -> (590, 130) -> (690, 130) -> (755, 185)
-  //   Long:  (525, 185) -> (570, 275) -> (710, 275) -> (755, 185)
-  // Segment 2 (Merge2 -> Finish): (755, 185) -> (875, 255) -> (915, 255)
-
-  // Red track (rival):
-  // Steady path along the bottom converging to the shared finish stripe at (875, 255..325)
+  // Red track (rival): ~836.1 px to FINISH_X
   const redTrackPoints = [
     { x: 60, y: 390 },
     { x: 240, y: 390 },
@@ -118,7 +105,7 @@
   // Trains
   const blueTrain = {
     dist: 0,
-    speed: 145, // px/sec
+    speed: 145, // two shortcuts ~6.31s, one detour ~6.84s, two detours ~7.37s
     x: 60,
     y: 185,
     angle: 0,
@@ -128,13 +115,17 @@
 
   const redTrain = {
     dist: 0,
-    speed: 132, // Slightly slower base speed, but wins if blue takes long routes!
+    speed: 127, // Level 1: ~6.58s (between two shortcuts and any detour)
     x: 60,
     y: 390,
     angle: 0,
     finished: false,
     finishTime: 0
   };
+
+  function getNoseX(train) {
+    return train.x + Math.cos(train.angle) * 20;
+  }
 
   function updateJunctionButtons() {
     j1Btn.textContent = `J1: ${junctions[0].state.toUpperCase()}`;
@@ -169,9 +160,11 @@
   function resetRace(fullReset = false) {
     if (fullReset) {
       score = 0;
-      round = 1;
+      level = 1;
+      unlockedLevel = 1;
     } else if (winner === "blue") {
-      round += 1;
+      if (unlockedLevel < 2) unlockedLevel = 2;
+      level = Math.min(2, level + 1);
     }
 
     timer = 0;
@@ -194,12 +187,12 @@
     redTrain.dist = 0;
     redTrain.finished = false;
     redTrain.finishTime = 0;
-    // Rival gets slightly faster each round
-    redTrain.speed = 132 + Math.min(28, (round - 1) * 4);
+    // Level 1: 127 (~6.58s), Level 2: 130 (~6.43s) — both between two shortcuts (~6.31s) and detours (~6.84s+)
+    redTrain.speed = level === 1 ? 127 : 130;
 
     scoreEl.textContent = score;
     timerEl.textContent = "0.00s";
-    roundBadgeEl.textContent = `Round ${round}`;
+    roundBadgeEl.textContent = `Level ${level}${unlockedLevel >= 2 && level === 1 ? " (L2 Unlocked)" : ""}`;
     updateJunctionButtons();
   }
 
@@ -216,7 +209,7 @@
     else if ((e.key === " " || e.key === "Enter") && raceState === "decision") {
       e.preventDefault();
       continueFromDecision();
-    } else if (e.key === " " && raceState === "finished") {
+    } else if ((e.key === " " || e.key === "Enter") && raceState === "finished") {
       e.preventDefault();
       resetRace(false);
     }
@@ -271,7 +264,7 @@
         blueTrain.angle = pos.angle;
         spawnSteam(blueTrain.x, blueTrain.y, "rgba(186, 230, 253, 0.8)");
 
-        // Freeze both trains and the clock at each junction decision until Continue
+        // Wait at each switch without penalty until Continue
         for (let i = 0; i < junctions.length; i++) {
           const j = junctions[i];
           if (!j.decided && blueTrain.x >= j.x - 4) {
@@ -283,7 +276,7 @@
           }
         }
 
-        if (blueTrain.x >= FINISH_X) {
+        if (getNoseX(blueTrain) >= FINISH_X) {
           blueTrain.finished = true;
           blueTrain.finishTime = timer;
         }
@@ -297,7 +290,7 @@
         redTrain.angle = pos.angle;
         spawnSteam(redTrain.x, redTrain.y, "rgba(254, 202, 202, 0.8)");
 
-        if (redTrain.x >= FINISH_X) {
+        if (getNoseX(redTrain) >= FINISH_X) {
           redTrain.finished = true;
           redTrain.finishTime = timer;
         }
@@ -306,7 +299,11 @@
       if (blueTrain.finished || redTrain.finished) {
         raceState = "finished";
         if (blueTrain.finished && redTrain.finished) {
-          winner = blueTrain.finishTime <= redTrain.finishTime ? "blue" : "red";
+          if (Math.abs(blueTrain.finishTime - redTrain.finishTime) < 0.03) {
+            winner = "tie";
+          } else {
+            winner = blueTrain.finishTime < redTrain.finishTime ? "blue" : "red";
+          }
         } else if (blueTrain.finished) {
           winner = "blue";
         } else {
@@ -314,6 +311,7 @@
         }
 
         if (winner === "blue") {
+          if (unlockedLevel < 2) unlockedLevel = 2;
           const timeBonus = Math.max(10, Math.round(150 - timer * 10));
           score += 100 + timeBonus;
           scoreEl.textContent = score;
@@ -366,7 +364,6 @@
   }
 
   function drawTracks() {
-    // Draw inactive (dimmed) blue branches first so active path stands out
     const j1Short = [
       { x: 205, y: 185 },
       { x: 270, y: 130 },
@@ -397,18 +394,22 @@
     drawTrackPolyline(j2Short, "rgba(56, 189, 248, 0.2)", 6, true);
     drawTrackPolyline(j2Long, "rgba(56, 189, 248, 0.2)", 6, true);
 
-    // Active blue track
+    // Highlight selected blue rail
     const activeBlue = buildBluePath(junctions[0].state, junctions[1].state);
     drawSleepers(activeBlue);
-    drawTrackPolyline(activeBlue, "#0284c7", 10);
-    drawTrackPolyline(activeBlue, "#38bdf8", 4);
+    ctx.save();
+    ctx.shadowColor = "#38bdf8";
+    ctx.shadowBlur = 16;
+    drawTrackPolyline(activeBlue, "#0284c7", 11);
+    ctx.restore();
+    drawTrackPolyline(activeBlue, "#7dd3fc", 4);
 
     // Red rival track
     drawSleepers(redTrackPoints);
     drawTrackPolyline(redTrackPoints, "#b91c1c", 10);
     drawTrackPolyline(redTrackPoints, "#f87171", 4);
 
-    // Labels for Short / Long branches
+    // Labels
     ctx.save();
     ctx.font = "600 12px system-ui, sans-serif";
     ctx.textAlign = "center";
@@ -458,14 +459,12 @@
       ctx.strokeStyle = j.locked ? "#64748b" : "#38bdf8";
       ctx.stroke();
 
-      // Switch arrow
       ctx.fillStyle = j.locked ? "#94a3b8" : "#f8fafc";
       ctx.font = "700 11px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(`J${j.id}`, j.x, j.y);
 
-      // State pill below
       ctx.font = "700 10px system-ui, sans-serif";
       ctx.fillStyle = j.state === "short" ? "#38bdf8" : "#fbbf24";
       ctx.fillText(j.state.toUpperCase(), j.x, j.y + 28);
@@ -478,11 +477,9 @@
     ctx.translate(train.x, train.y);
     ctx.rotate(train.angle);
 
-    // Shadow
     ctx.fillStyle = "rgba(0,0,0,0.35)";
     ctx.fillRect(-20, -9, 42, 22);
 
-    // Body
     ctx.fillStyle = primaryColor;
     ctx.strokeStyle = "#0f172a";
     ctx.lineWidth = 2;
@@ -491,23 +488,19 @@
     ctx.fill();
     ctx.stroke();
 
-    // Cab
     ctx.fillStyle = accentColor;
     ctx.fillRect(-18, -9, 14, 18);
 
-    // Smokestack
     ctx.fillStyle = "#1e293b";
     ctx.beginPath();
     ctx.arc(10, 0, 5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Headlight
     ctx.fillStyle = "#fef08a";
     ctx.fillRect(19, -4, 4, 8);
 
     ctx.restore();
 
-    // Floating label
     ctx.save();
     ctx.font = "700 11px system-ui, sans-serif";
     ctx.textAlign = "center";
@@ -536,7 +529,7 @@
     ctx.strokeStyle = "#fbbf24";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(W / 2 - 220, 20, 440, 56, 10);
+    ctx.roundRect(W / 2 - 230, 20, 460, 56, 10);
     ctx.fill();
     ctx.stroke();
 
@@ -544,7 +537,7 @@
     ctx.fillStyle = "#fbbf24";
     ctx.font = "700 15px system-ui, sans-serif";
     ctx.fillText(
-      `DECISION AT J${j.id}: ${j.state.toUpperCase()} TRACK SELECTED`,
+      `DECISION AT J${j.id}: ${j.state.toUpperCase()} TRACK SELECTED (NO PENALTY)`,
       W / 2,
       43
     );
@@ -566,30 +559,39 @@
     ctx.fillRect(0, 0, W, H);
 
     ctx.textAlign = "center";
-    ctx.fillStyle = winner === "blue" ? "#38bdf8" : "#f87171";
+    ctx.fillStyle =
+      winner === "blue" ? "#38bdf8" : winner === "tie" ? "#fbbf24" : "#f87171";
     ctx.font = "800 38px system-ui, sans-serif";
     ctx.fillText(
-      winner === "blue" ? "BLUE TRAIN WINS!" : "RED RIVAL WINS!",
+      winner === "blue"
+        ? "BLUE TRAIN WINS!"
+        : winner === "tie"
+        ? "PHOTO-FINISH TIE!"
+        : "RED RIVAL WINS!",
       W / 2,
-      H / 2 - 20
+      H / 2 - 24
     );
 
     ctx.fillStyle = "#e2e8f0";
     ctx.font = "500 18px system-ui, sans-serif";
     ctx.fillText(
-      `Time: ${timer.toFixed(2)}s  |  Score: ${score}`,
+      `Time: ${timer.toFixed(2)}s  |  Score: ${score}${
+        winner === "blue" && level === 1 ? "  |  Level 2 Unlocked!" : ""
+      }`,
       W / 2,
-      H / 2 + 18
+      H / 2 + 16
     );
 
     ctx.fillStyle = "#94a3b8";
     ctx.font = "500 15px system-ui, sans-serif";
     ctx.fillText(
       winner === "blue"
-        ? "Click anywhere or press Space for Next Round (R to Restart)"
-        : "Click anywhere or press Space to Try Again (R to Restart)",
+        ? "Click anywhere or press Space for Level 2 (R to Restart)"
+        : winner === "tie"
+        ? "Click anywhere or press Space to Replay Tie (R to Restart)"
+        : "Click anywhere or press Space to Retry (R to Restart)",
       W / 2,
-      H / 2 + 54
+      H / 2 + 52
     );
     ctx.restore();
   }
@@ -597,7 +599,6 @@
   function render() {
     ctx.clearRect(0, 0, W, H);
 
-    // Subtle background grid
     ctx.save();
     ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
     ctx.lineWidth = 1;
@@ -633,6 +634,7 @@
     requestAnimationFrame(loop);
   }
 
+  roundBadgeEl.textContent = `Level ${level}`;
   updateJunctionButtons();
   requestAnimationFrame(loop);
 })();
