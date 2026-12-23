@@ -26,7 +26,7 @@
   let timer = 0;
   let raceState = "running"; // "running" | "decision" | "finished"
   let activeDecisionIndex = null;
-  let winner = null; // "blue" | "red" | "tie" | "crash"
+  let winner = null; // "blue" | "red" | "tie"
   let lastTime = performance.now();
 
   // Level-specific turnout layouts
@@ -62,11 +62,11 @@
     }));
 
     // Level 3: Two maintenance carts across separate shortcuts (J1 & J3) on staggered cycles.
-    // Longer rails remain completely clear.
+    // Longer rails remain completely clear. Slow cycle makes one detour (~0.44s) faster than waiting (~1.5s+).
     if (lvl === 3) {
       maintenanceCarts = [
-        { junctionIndex: 0, phase: 0.0, speed: 1.5, x: 225, y: 135 },
-        { junctionIndex: 2, phase: Math.PI, speed: 1.5, x: 695, y: 135 }
+        { junctionIndex: 0, phase: 0.0, speed: 0.85, x: 225, y: 135 },
+        { junctionIndex: 2, phase: Math.PI, speed: 0.85, x: 695, y: 135 }
       ];
     } else {
       maintenanceCarts = [];
@@ -140,6 +140,7 @@
     x: 60,
     y: 185,
     angle: 0,
+    blocked: false,
     finished: false,
     finishTime: 0
   };
@@ -156,6 +157,12 @@
 
   function getNoseX(train) {
     return train.x + Math.cos(train.angle) * 20;
+  }
+
+  function getCartClearanceSeconds(cart) {
+    const angle = (timer * cart.speed + cart.phase) % (Math.PI * 2);
+    const remainingAngle = (Math.PI * 2 - angle) % (Math.PI * 2);
+    return Math.max(0.1, remainingAngle / cart.speed);
   }
 
   function updateUI() {
@@ -230,6 +237,7 @@
     blueTrain.x = 60;
     blueTrain.y = 185;
     blueTrain.angle = 0;
+    blueTrain.blocked = false;
     blueTrain.finished = false;
     blueTrain.finishTime = 0;
 
@@ -339,20 +347,20 @@
       const bluePts = buildBluePath();
 
       if (!blueTrain.finished) {
-        blueTrain.dist += blueTrain.speed * dt;
-        const pos = samplePath(bluePts, blueTrain.dist);
-        blueTrain.x = pos.x;
-        blueTrain.y = pos.y;
-        blueTrain.angle = pos.angle;
-        spawnSteam(blueTrain.x, blueTrain.y, "rgba(186, 230, 253, 0.8)");
+        // Use sprite overlap to stop the engine until the cart clears
+        const nextDist = blueTrain.dist + blueTrain.speed * dt;
+        const nextPos = samplePath(bluePts, nextDist);
+        const blockedByCart = maintenanceCarts.some(
+          (cart) => Math.abs(nextPos.x - cart.x) < 28 && Math.abs(nextPos.y - cart.y) < 18
+        );
 
-        // Check maintenance cart collision
-        for (const cart of maintenanceCarts) {
-          if (Math.hypot(blueTrain.x - cart.x, blueTrain.y - cart.y) < 22) {
-            raceState = "finished";
-            winner = "crash";
-            return;
-          }
+        blueTrain.blocked = blockedByCart;
+        if (!blockedByCart) {
+          blueTrain.dist = nextDist;
+          blueTrain.x = nextPos.x;
+          blueTrain.y = nextPos.y;
+          blueTrain.angle = nextPos.angle;
+          spawnSteam(blueTrain.x, blueTrain.y, "rgba(186, 230, 253, 0.8)");
         }
 
         for (let i = 0; i < junctions.length; i++) {
@@ -383,6 +391,7 @@
         }
       }
 
+      // Rival keeps moving during delays
       if (!redTrain.finished) {
         redTrain.dist += redTrain.speed * dt;
         const pos = samplePath(redTrackPoints, redTrain.dist);
@@ -506,7 +515,28 @@
   }
 
   function drawMaintenanceCarts() {
+    const flashOn = Math.floor(performance.now() / 220) % 2 === 0;
     for (const cart of maintenanceCarts) {
+      const j = junctions[cart.junctionIndex];
+      const clearance = getCartClearanceSeconds(cart);
+
+      // Flash amber lamp before crossing and show clearance time
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(j.x, j.y - 26, 6, 0, Math.PI * 2);
+      ctx.fillStyle = flashOn ? "#fbbf24" : "#78350f";
+      ctx.fill();
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.font = "700 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fbbf24";
+      ctx.fillText(`CLEAR ${clearance.toFixed(1)}s`, j.x, j.y - 36);
+      ctx.restore();
+
+      // Cart sprite
       ctx.save();
       ctx.translate(cart.x, cart.y);
       ctx.fillStyle = "#f59e0b";
@@ -691,8 +721,6 @@
         ? "BLUE TRAIN WINS!"
         : winner === "tie"
         ? "PHOTO-FINISH TIE!"
-        : winner === "crash"
-        ? "CART COLLISION!"
         : "RED RIVAL WINS!",
       W / 2,
       H / 2 - 24
@@ -748,7 +776,7 @@
     drawJunctions();
     drawParticles();
     drawTrain(redTrain, "#dc2626", "#fca5a5", "RIVAL");
-    drawTrain(blueTrain, "#0284c7", "#7dd3fc", "YOU");
+    drawTrain(blueTrain, "#0284c7", "#7dd3fc", blueTrain.blocked ? "WAITING..." : "YOU");
     drawDecisionBanner();
     drawFinishOverlay();
   }
